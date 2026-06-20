@@ -30,6 +30,7 @@ class _FakeClient:
         self,
         publish_info: _FakeInfo | None = None,
         subscribe_rc: int | None = None,
+        suback_reason_codes: list[int] | None = None,
     ) -> None:
         self.publish_info = publish_info or _FakeInfo(mqtt_module.mqtt.MQTT_ERR_SUCCESS)
         self.subscribe_rc = (
@@ -39,6 +40,7 @@ class _FakeClient:
         )
         self.on_message = None
         self.on_subscribe = None
+        self.suback_reason_codes = suback_reason_codes or [0]
         self.subscriptions: list[tuple[str, int]] = []
         self.disconnects = 0
         self.loop_stops = 0
@@ -59,7 +61,12 @@ class _FakeClient:
         self.subscriptions.append((topic, qos))
         mid = len(self.subscriptions)
         if self.subscribe_rc == mqtt_module.mqtt.MQTT_ERR_SUCCESS:
-            Timer(0.001, lambda: self.on_subscribe(self, None, mid, [], None)).start()
+            Timer(
+                0.001,
+                lambda: self.on_subscribe(
+                    self, None, mid, self.suback_reason_codes, None
+                ),
+            ).start()
         return self.subscribe_rc, mid
 
     def publish(self, topic: str, payload: str, qos: int = 0) -> _FakeInfo:
@@ -113,6 +120,21 @@ def test_subscribe_raises_and_rolls_back_handler_on_immediate_failure(
     assert transport._handlers["vda5050/v3/ICS/robot-1/state"] == []
 
 
+def test_subscribe_raises_and_rolls_back_handler_on_suback_rejection(
+    monkeypatch,
+) -> None:
+    topic = "vda5050/v3/ICS/robot-1/state"
+    transport = _transport(
+        monkeypatch,
+        _FakeClient(suback_reason_codes=[128]),
+    )
+
+    with pytest.raises(RuntimeError, match="rejected"):
+        transport.subscribe(topic, lambda *_: None)
+
+    assert transport._handlers[topic] == []
+
+
 def test_disconnect_requests_disconnect_before_stopping_loop(monkeypatch) -> None:
     fake_client = _FakeClient()
     transport = _transport(monkeypatch, fake_client)
@@ -120,4 +142,3 @@ def test_disconnect_requests_disconnect_before_stopping_loop(monkeypatch) -> Non
     transport.disconnect()
 
     assert (fake_client.disconnects, fake_client.loop_stops) == (1, 1)
-

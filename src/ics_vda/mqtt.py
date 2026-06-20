@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from threading import Event, local
 
 import paho.mqtt.client as mqtt
 
 
 MessageHandler = Callable[[str, str], None]
+
+
+@dataclass(slots=True)
+class _SubscriptionAck:
+    event: Event
+    accepted: bool = False
 
 
 class InMemoryMqtt:
@@ -40,7 +47,7 @@ class PahoMqtt:
             client_id=client_id,
         )
         self._handlers: dict[str, list[MessageHandler]] = defaultdict(list)
-        self._subscription_acks: dict[int, Event] = {}
+        self._subscription_acks: dict[int, _SubscriptionAck] = {}
         self._callback_context = local()
         self._publish_timeout = publish_timeout
         self._subscribe_timeout = subscribe_timeout
@@ -62,12 +69,15 @@ class PahoMqtt:
             self._handlers[topic].remove(handler)
             raise RuntimeError(f"MQTT subscribe failed with rc={result}")
 
-        ack = Event()
+        ack = _SubscriptionAck(Event())
         self._subscription_acks[mid] = ack
-        if not ack.wait(timeout=self._subscribe_timeout):
+        if not ack.event.wait(timeout=self._subscribe_timeout):
             self._subscription_acks.pop(mid, None)
             self._handlers[topic].remove(handler)
             raise TimeoutError(f"MQTT subscribe timed out for {topic}")
+        if not ack.accepted:
+            self._handlers[topic].remove(handler)
+            raise RuntimeError(f"MQTT subscribe rejected for {topic}")
 
     def publish(self, topic: str, payload: str) -> None:
         info = self._client.publish(topic, payload, qos=_qos(topic))
@@ -98,13 +108,35 @@ class PahoMqtt:
         _client: mqtt.Client,
         _userdata: object,
         mid: int,
-        _reason_codes: object,
+        reason_codes: object,
         _properties: object,
     ) -> None:
         ack = self._subscription_acks.pop(mid, None)
         if ack is not None:
-            ack.set()
+            ack.accepted = _suback_accepted(reason_codes)
+            ack.event.set()
 
 
 def _qos(topic: str) -> int:
     return 1 if topic.endswith("/connection") else 0
+
+
+def _suback_accepted(reason_codes: object) -> bool:
+    if reason_codes is None:
+        return True
+    if not isinstance(reason_codes, (list, tuple)):
+        reason_codes = [reason_codes]
+
+    for reason_code in reason_codes:
+        is_failure = getattr(reason_code, "is_failure", None)
+        if isinstance(is_failure, bool):
+            if is_failure:
+                return False
+            continue
+        try:
+            if int(reason_code) >= 128:
+                return False
+        except (TypeError, ValueError):
+            if "error" in str(reason_code).lower():
+                return False
+    return True
