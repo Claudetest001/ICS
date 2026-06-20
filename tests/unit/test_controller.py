@@ -176,6 +176,26 @@ def test_rejects_concurrent_order_but_accepts_next_after_completion() -> None:
     assert controller.state()["orderId"] == "order-2"
 
 
+def test_rejects_same_order_replay_without_replacing_pending_route() -> None:
+    controller = _controller()
+    controller.accept(_order())
+    replacement = _order()
+    replacement["nodes"][-1]["nodePosition"] = {
+        "x": 99.0,
+        "y": 100.0,
+        "theta": 0.75,
+        "mapId": "replacement",
+    }
+
+    with pytest.raises(OrderRejected, match="active order"):
+        controller.accept(replacement)
+
+    assert controller.state()["nodeStates"][-1]["nodePosition"]["x"] == 3.0
+    controller.step()
+    assert controller.pose == Pose2D(3.0, 4.0, -0.5)
+    assert controller.map_id == "L2"
+
+
 def test_accept_defensively_copies_order_data() -> None:
     controller = _controller()
     order = _order()

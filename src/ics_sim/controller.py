@@ -74,6 +74,9 @@ class RobotController:
 
     def accept(self, order: dict[str, Any]) -> None:
         """Validate and defensively retain the order data needed for traversal."""
+        if self._nodes or self._edges:
+            raise OrderRejected("cannot accept an order while an active order remains")
+
         if not isinstance(order, dict):
             raise OrderRejected("order must be an object")
 
@@ -81,12 +84,6 @@ class RobotController:
         order_update_id = _required_integer(order, "orderUpdateId", "order")
         if order_update_id < 0:
             raise OrderRejected("orderUpdateId must be non-negative")
-
-        if (self._nodes or self._edges) and (
-            order_id,
-            order_update_id,
-        ) != (self._order_id, self._order_update_id):
-            raise OrderRejected("cannot accept a new order while an active order remains")
 
         raw_nodes = order.get("nodes")
         raw_edges = order.get("edges")
