@@ -8,17 +8,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-
-SUPPORTED_TOPICS = frozenset(
-    {
-        "connection",
-        "factsheet",
-        "instantActions",
-        "order",
-        "state",
-        "visualization",
-    }
-)
+from ics_vda.topics import SUPPORTED_TOPICS
 
 
 class VdaValidationError(ValueError):
