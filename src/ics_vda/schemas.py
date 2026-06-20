@@ -9,6 +9,18 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 
+SUPPORTED_TOPICS = frozenset(
+    {
+        "connection",
+        "factsheet",
+        "instantActions",
+        "order",
+        "state",
+        "visualization",
+    }
+)
+
+
 class VdaValidationError(ValueError):
     """Raised when a VDA5050 message does not match its topic schema."""
 
@@ -24,13 +36,19 @@ class SchemaRegistry:
         validator = self._validator(topic)
         errors = sorted(
             validator.iter_errors(message),
-            key=lambda error: (list(error.absolute_path), error.message),
+            key=lambda error: (_json_path(error.absolute_path), error.message),
         )
         if errors:
-            details = "; ".join(error.message for error in errors)
-            raise VdaValidationError(details)
+            details = "; ".join(
+                f"{_json_path(error.absolute_path)}: {error.message}"
+                for error in errors
+            )
+            raise VdaValidationError(f"invalid {topic}: {details}")
 
     def _validator(self, topic: str) -> Draft202012Validator:
+        if topic not in SUPPORTED_TOPICS:
+            raise KeyError(f"unknown VDA schema: {topic}")
+
         if topic in self._validators:
             return self._validators[topic]
 
@@ -42,3 +60,13 @@ class SchemaRegistry:
         validator = Draft202012Validator(schema)
         self._validators[topic] = validator
         return validator
+
+
+def _json_path(path: Any) -> str:
+    result = "$"
+    for component in path:
+        if isinstance(component, int):
+            result += f"[{component}]"
+        else:
+            result += f".{component}"
+    return result
