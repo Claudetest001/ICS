@@ -84,6 +84,14 @@ class RobotController:
         order_update_id = _required_integer(order, "orderUpdateId", "order")
         if order_update_id < 0:
             raise OrderRejected("orderUpdateId must be non-negative")
+        if "manufacturer" in order or "serialNumber" in order:
+            manufacturer = _required_string(order, "manufacturer", "order")
+            serial_number = _required_string(order, "serialNumber", "order")
+            if (
+                manufacturer,
+                serial_number,
+            ) != (self._identity.manufacturer, self._identity.serial_number):
+                raise OrderRejected("order identity does not match robot")
 
         raw_nodes = order.get("nodes")
         raw_edges = order.get("edges")

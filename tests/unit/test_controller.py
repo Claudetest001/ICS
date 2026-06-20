@@ -196,6 +196,32 @@ def test_rejects_same_order_replay_without_replacing_pending_route() -> None:
     assert controller.map_id == "L2"
 
 
+def test_rejects_order_for_different_robot_identity() -> None:
+    controller = _controller()
+    order = _order()
+    order["manufacturer"] = "ICS"
+    order["serialNumber"] = "robot-2"
+
+    with pytest.raises(OrderRejected, match="order identity"):
+        controller.accept(order)
+
+    state = controller.state()
+    assert state["orderId"] == ""
+    assert state["nodeStates"] == []
+    assert controller.pose == Pose2D(0.0, 0.0, -0.5)
+
+
+def test_accepts_order_for_matching_robot_identity() -> None:
+    controller = _controller()
+    order = _order()
+    order["manufacturer"] = "ICS"
+    order["serialNumber"] = "robot-1"
+
+    controller.accept(order)
+
+    assert controller.state()["orderId"] == "order-1"
+
+
 def test_accept_defensively_copies_order_data() -> None:
     controller = _controller()
     order = _order()
