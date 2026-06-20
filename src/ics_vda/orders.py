@@ -18,7 +18,7 @@ class OrderFactory:
     ) -> None:
         self._correlations = correlations
         self._clock = clock
-        self._next_header_id = 0
+        self._next_header_ids: dict[RobotIdentity, int] = {}
 
     def build(
         self, identity: RobotIdentity, command: NavigationCommand
@@ -36,11 +36,11 @@ class OrderFactory:
         if timestamp.tzinfo is None or timestamp.utcoffset() is None:
             raise ValueError("clock must return a timezone-aware datetime")
 
-        correlation = self._correlations.next(
+        correlation = self._correlations.reserve(
             command.task_id, command.fleet, command.robot
         )
-        header_id = self._next_header_id
-        self._next_header_id += 1
+        header_id = self._next_header_ids.get(identity, 0)
+        self._next_header_ids[identity] = header_id + 1
 
         return {
             "headerId": header_id,
@@ -63,6 +63,10 @@ class OrderFactory:
                 }
             ],
         }
+
+    def mark_published(self, task_id: str) -> None:
+        """Confirm that the pending order for a task was published."""
+        self._correlations.commit(task_id)
 
 
 def _node(

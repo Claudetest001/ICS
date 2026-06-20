@@ -99,6 +99,7 @@ def test_repeat_task_reuses_order_and_increments_header_and_update_ids() -> None
     identity = RobotIdentity("ICS", "robot-1")
 
     first = factory.build(identity, _command())
+    factory.mark_published("task-1")
     second = factory.build(identity, _command())
 
     assert (first["headerId"], first["orderId"], first["orderUpdateId"]) == (
@@ -111,6 +112,73 @@ def test_repeat_task_reuses_order_and_increments_header_and_update_ids() -> None
         "order-1",
         1,
     )
+
+
+def test_retry_before_mark_reuses_order_update_with_new_header() -> None:
+    factory = OrderFactory(
+        CorrelationRepository(uuid_factory=lambda: "order-1"),
+        clock=lambda: datetime(2026, 6, 20, tzinfo=UTC),
+    )
+    identity = RobotIdentity("ICS", "robot-1")
+
+    first = factory.build(identity, _command())
+    retry = factory.build(identity, _command())
+
+    assert (first["headerId"], first["orderId"], first["orderUpdateId"]) == (
+        0,
+        "order-1",
+        0,
+    )
+    assert (retry["headerId"], retry["orderId"], retry["orderUpdateId"]) == (
+        1,
+        "order-1",
+        0,
+    )
+
+
+def test_mark_published_rejects_task_without_built_order() -> None:
+    factory = OrderFactory(
+        CorrelationRepository(),
+        clock=lambda: datetime(2026, 6, 20, tzinfo=UTC),
+    )
+
+    with pytest.raises(ValueError, match="pending"):
+        factory.mark_published("task-1")
+
+
+def test_header_ids_increment_per_robot_identity() -> None:
+    order_ids = iter(("order-a", "order-b"))
+    factory = OrderFactory(
+        CorrelationRepository(uuid_factory=lambda: next(order_ids)),
+        clock=lambda: datetime(2026, 6, 20, tzinfo=UTC),
+    )
+    identity_a = RobotIdentity("ICS", "robot-a")
+    identity_b = RobotIdentity("ICS", "robot-b")
+
+    a_first = factory.build(
+        identity_a,
+        NavigationCommand(
+            "task-a", "fleet-1", "robot-a", "L1", Pose2D(0, 0, 0), Pose2D(1, 1, 0)
+        ),
+    )
+    b_first = factory.build(
+        identity_b,
+        NavigationCommand(
+            "task-b", "fleet-1", "robot-b", "L1", Pose2D(0, 0, 0), Pose2D(1, 1, 0)
+        ),
+    )
+    a_retry = factory.build(
+        identity_a,
+        NavigationCommand(
+            "task-a", "fleet-1", "robot-a", "L1", Pose2D(0, 0, 0), Pose2D(1, 1, 0)
+        ),
+    )
+
+    assert [a_first["headerId"], b_first["headerId"], a_retry["headerId"]] == [
+        0,
+        0,
+        1,
+    ]
 
 
 def test_new_factory_starts_header_ids_at_zero() -> None:
