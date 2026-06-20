@@ -1,6 +1,7 @@
 import json
 import socket
 import time
+from uuid import uuid4
 
 import pytest
 
@@ -23,8 +24,9 @@ def test_mosquitto_round_trip() -> None:
         pytest.skip("MQTT broker is not running on localhost:1883")
 
     identity = RobotIdentity("ICS", "robot-1")
-    bridge_mqtt = PahoMqtt("test-bridge")
-    robot_mqtt = PahoMqtt("test-robot")
+    suffix = uuid4().hex
+    bridge_mqtt = PahoMqtt(f"test-bridge-{suffix}")
+    robot_mqtt = PahoMqtt(f"test-robot-{suffix}")
     bridge = VdaBridge(bridge_mqtt)
     robot = RobotController(identity, Pose2D(0.0, 0.0, 0.0))
 
@@ -41,7 +43,6 @@ def test_mosquitto_round_trip() -> None:
             )
 
         robot_mqtt.subscribe(VdaTopic(identity, "order").value, on_order)
-        time.sleep(0.2)
         bridge.navigate(
             identity,
             NavigationCommand(
@@ -70,4 +71,3 @@ def test_mosquitto_round_trip() -> None:
     finally:
         robot_mqtt.disconnect()
         bridge_mqtt.disconnect()
-
