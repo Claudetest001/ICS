@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -46,7 +47,12 @@ class VdaBridge:
         def receive(_: str, body: str) -> None:
             state = json.loads(body)
             self._schemas.validate("state", state)
-            self._states[identity] = state
+            if (
+                state["manufacturer"],
+                state["serialNumber"],
+            ) != (identity.manufacturer, identity.serial_number):
+                raise ValueError("state identity does not match subscription")
+            self._states[identity] = deepcopy(state)
 
         self._mqtt.subscribe(topic, receive)
 
@@ -58,9 +64,8 @@ class VdaBridge:
         self._orders.mark_published(command.task_id)
 
     def latest_state(self, identity: RobotIdentity) -> dict[str, Any]:
-        return self._states[identity].copy()
+        return deepcopy(self._states[identity])
 
 
 def _default_schema_dir() -> Path:
     return Path(__file__).parents[2] / "schemas" / "vda5050" / "v3"
-
