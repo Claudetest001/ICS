@@ -1,3 +1,4 @@
+from ics_vda.bridge import _default_schema_dir
 from ics_web.app import DashboardState, render_index
 
 
@@ -54,3 +55,12 @@ def test_render_index_contains_map_canvas_and_api_hooks() -> None:
     assert "fetch('/api/demo/navigate'" in html
     assert "robot-marker" in html
 
+
+def test_default_schema_dir_prefers_container_working_directory(
+    tmp_path, monkeypatch
+) -> None:
+    schema_dir = tmp_path / "schemas" / "vda5050" / "v3"
+    schema_dir.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert _default_schema_dir() == schema_dir

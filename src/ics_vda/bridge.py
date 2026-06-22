@@ -68,4 +68,7 @@ class VdaBridge:
 
 
 def _default_schema_dir() -> Path:
+    cwd_schema_dir = Path.cwd() / "schemas" / "vda5050" / "v3"
+    if cwd_schema_dir.exists():
+        return cwd_schema_dir
     return Path(__file__).parents[2] / "schemas" / "vda5050" / "v3"
