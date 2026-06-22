@@ -14,3 +14,58 @@ services:
       interval: 3s
       timeout: 4s
       retries: 10
+
+  sim:
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    command: ["python", "-m", "ics_sim.app"]
+    environment:
+      MQTT_HOST: mqtt
+      MQTT_PORT: "1883"
+      VDA_MANUFACTURER: ICS
+      VDA_SERIAL_NUMBER: robot-1
+    depends_on:
+      mqtt:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    command: ["python", "-m", "ics_web.app"]
+    environment:
+      MQTT_HOST: mqtt
+      MQTT_PORT: "1883"
+      ICS_WEB_PORT: "8000"
+      VDA_MANUFACTURER: ICS
+      VDA_SERIAL_NUMBER: robot-1
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mqtt:
+        condition: service_healthy
+      sim:
+        condition: service_started
+
+  gazebo:
+    build:
+      context: .
+      dockerfile: docker/gazebo/Dockerfile
+    command: ["gz", "sim", "-r", "-s", "sim/gazebo/worlds/ics_demo.sdf"]
+    profiles: ["gazebo"]
+
+  gazebo-gui:
+    build:
+      context: .
+      dockerfile: docker/gazebo/Dockerfile
+    command: ["gz", "sim", "sim/gazebo/worlds/ics_demo.sdf"]
+    environment:
+      DISPLAY: ${DISPLAY:-}
+      WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-}
+      XDG_RUNTIME_DIR: ${XDG_RUNTIME_DIR:-/tmp}
+      QT_X11_NO_MITSHM: "1"
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /mnt/wslg:/mnt/wslg:rw
+    profiles: ["gui"]

@@ -18,7 +18,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ics_vda", "src/ics_sim"]
+packages = ["src/ics_vda", "src/ics_sim", "src/ics_web"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
