@@ -121,6 +121,23 @@ def test_step_moves_to_final_node_and_clears_pending_state() -> None:
     SchemaRegistry(SCHEMA_DIR).validate("state", state)
 
 
+def test_move_to_updates_position_and_map() -> None:
+    controller = _controller()
+
+    controller.move_to(Pose2D(4.0, 5.0, 0.75), "L2")
+
+    state = controller.state()
+    assert controller.pose == Pose2D(4.0, 5.0, 0.75)
+    assert controller.map_id == "L2"
+    assert state["mobileRobotPosition"] == {
+        "x": 4.0,
+        "y": 5.0,
+        "theta": 0.75,
+        "mapId": "L2",
+        "localized": True,
+    }
+
+
 def test_state_header_and_timestamp_are_per_controller_and_utc() -> None:
     local_time = datetime(
         2026, 6, 20, 10, 2, 3, tzinfo=timezone(timedelta(hours=9))

@@ -72,6 +72,16 @@ class RobotController:
     def map_id(self) -> str:
         return self._map_id
 
+    def move_to(self, pose: Pose2D, map_id: str) -> None:
+        """Update the robot pose while preserving order state."""
+        if not isinstance(pose, Pose2D):
+            raise TypeError("pose must be a Pose2D")
+        if not isinstance(map_id, str) or map_id == "":
+            raise ValueError("map_id must be a non-empty string")
+
+        self._pose = pose
+        self._map_id = map_id
+
     def accept(self, order: dict[str, Any]) -> None:
         """Validate and defensively retain the order data needed for traversal."""
         if self._nodes or self._edges:
