@@ -20,6 +20,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/ics_vda", "src/ics_sim", "src/ics_web"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"src/ics_sim/hotel" = "ics_sim/hotel"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

@@ -1,0 +1,55 @@
+{
+  "mapId": "hotel_l1",
+  "robots": [
+    {
+      "manufacturer": "ICS",
+      "serialNumber": "passenger-01",
+      "type": "passenger",
+      "initialPose": {"x": 2.0, "y": 2.0, "theta": 0.0},
+      "speed": 0.6,
+      "color": "#2563eb",
+      "charger": "charger-a",
+      "patrolRoute": "passenger-loop"
+    },
+    {
+      "manufacturer": "ICS",
+      "serialNumber": "passenger-02",
+      "type": "passenger",
+      "initialPose": {"x": 5.0, "y": 2.0, "theta": 0.0},
+      "speed": 0.6,
+      "color": "#60a5fa",
+      "charger": "charger-b",
+      "patrolRoute": "passenger-loop"
+    },
+    {
+      "manufacturer": "ICS",
+      "serialNumber": "parts-01",
+      "type": "parts",
+      "initialPose": {"x": 13.0, "y": 1.0, "theta": 0.0},
+      "speed": 0.45,
+      "color": "#f59e0b",
+      "charger": "charger-c",
+      "patrolRoute": "parts-loop"
+    },
+    {
+      "manufacturer": "ICS",
+      "serialNumber": "parts-02",
+      "type": "parts",
+      "initialPose": {"x": 8.0, "y": 2.0, "theta": 0.0},
+      "speed": 0.45,
+      "color": "#fbbf24",
+      "charger": "charger-c",
+      "patrolRoute": "parts-loop"
+    },
+    {
+      "manufacturer": "ICS",
+      "serialNumber": "cleaner-01",
+      "type": "cleaner",
+      "initialPose": {"x": 8.0, "y": 6.0, "theta": 3.14},
+      "speed": 0.35,
+      "color": "#22c55e",
+      "charger": "charger-b",
+      "patrolRoute": "cleaner-loop"
+    }
+  ]
+}

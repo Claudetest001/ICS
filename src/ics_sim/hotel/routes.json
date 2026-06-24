@@ -1,0 +1,30 @@
+{
+  "nodes": {
+    "lobby": {"x": 2.0, "y": 2.0, "theta": 0.0},
+    "front-desk": {"x": 5.0, "y": 2.0, "theta": 0.0},
+    "east-corridor": {"x": 8.0, "y": 2.0, "theta": 0.0},
+    "room-101": {"x": 10.0, "y": 4.0, "theta": 1.57},
+    "room-102": {"x": 13.0, "y": 4.0, "theta": 1.57},
+    "service": {"x": 13.0, "y": 1.0, "theta": 0.0},
+    "elevator": {"x": 5.0, "y": 6.0, "theta": 1.57},
+    "clean-zone": {"x": 8.0, "y": 6.0, "theta": 3.14},
+    "charger-a": {"x": 1.0, "y": 1.0, "theta": 0.0},
+    "charger-b": {"x": 1.0, "y": 1.8, "theta": 0.0},
+    "charger-c": {"x": 1.0, "y": 2.6, "theta": 0.0}
+  },
+  "routes": {
+    "passenger-loop": ["lobby", "front-desk", "elevator", "room-101", "lobby"],
+    "parts-loop": ["service", "front-desk", "room-102", "service"],
+    "cleaner-loop": ["clean-zone", "east-corridor", "lobby", "clean-zone"]
+  },
+  "destinations": [
+    "lobby",
+    "front-desk",
+    "east-corridor",
+    "room-101",
+    "room-102",
+    "service",
+    "elevator",
+    "clean-zone"
+  ]
+}

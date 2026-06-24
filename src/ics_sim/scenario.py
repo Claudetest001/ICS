@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib import resources
+from importlib.resources.abc import Traversable
 import json
 from math import isfinite
 from pathlib import Path
@@ -51,10 +53,12 @@ class HotelScenario:
 
 def load_hotel_scenario(base_dir: str | Path | None = None) -> HotelScenario:
     """Load and validate the hotel simulation scenario assets."""
-    scenario_dir = Path(base_dir) if base_dir is not None else default_hotel_scenario_dir()
-    scenario_data = _read_json_object(scenario_dir / "hotel_scenario.json")
-    routes_data = _read_json_object(scenario_dir / "routes.json")
-    map_geometry = _read_json_object(scenario_dir / "map.json")
+    scenario_dir = (
+        Path(base_dir) if base_dir is not None else default_hotel_scenario_dir()
+    )
+    scenario_data = _read_json_object(scenario_dir.joinpath("hotel_scenario.json"))
+    routes_data = _read_json_object(scenario_dir.joinpath("routes.json"))
+    map_geometry = _read_json_object(scenario_dir.joinpath("map.json"))
 
     map_id = _required_string(scenario_data, "mapId", "hotel_scenario")
     routes = _load_routes(routes_data)
@@ -69,15 +73,15 @@ def load_hotel_scenario(base_dir: str | Path | None = None) -> HotelScenario:
     )
 
 
-def default_hotel_scenario_dir() -> Path:
+def default_hotel_scenario_dir() -> Traversable:
     """Return the preferred hotel scenario asset directory."""
     cwd_scenario_dir = Path.cwd() / "sim" / "hotel"
     if cwd_scenario_dir.exists():
         return cwd_scenario_dir
-    return Path(__file__).resolve().parents[2] / "sim" / "hotel"
+    return resources.files("ics_sim").joinpath("hotel")
 
 
-def _read_json_object(path: Path) -> dict[str, Any]:
+def _read_json_object(path: Traversable) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
@@ -172,7 +176,7 @@ def _load_robots(
                 identity=identity,
                 robot_type=robot_type,
                 initial_pose=initial_pose,
-                speed=_required_number(value, "speed", context),
+                speed=_required_positive_number(value, "speed", context),
                 color=_required_string(value, "color", context),
                 charger=charger,
                 patrol_route=patrol_route,
@@ -187,18 +191,18 @@ def _validate_map_geometry(data: dict[str, Any], expected_map_id: str) -> None:
     if map_id != expected_map_id:
         raise ScenarioError(f"map.mapId must match hotel_scenario.mapId: {expected_map_id}")
 
-    width = _required_number(data, "width", "map")
-    height = _required_number(data, "height", "map")
-    if width <= 0 or height <= 0:
-        raise ScenarioError("map width and height must be positive")
+    _required_positive_number(data, "width", "map")
+    _required_positive_number(data, "height", "map")
 
     zones = _required_object(data, "zones", "map")
     for name, value in zones.items():
         _validate_mapping_key(name, "map.zones")
         if not isinstance(value, dict):
             raise ScenarioError(f"map.zones.{name} must be an object")
-        for field_name in ("x", "y", "width", "height"):
+        for field_name in ("x", "y"):
             _required_number(value, field_name, f"map.zones.{name}")
+        for field_name in ("width", "height"):
+            _required_positive_number(value, field_name, f"map.zones.{name}")
         _required_string(value, "label", f"map.zones.{name}")
 
 
@@ -255,6 +259,13 @@ def _required_number(value: dict[str, Any], key: str, context: str) -> float:
     ):
         raise ScenarioError(f"{context}.{key} must be a finite number")
     return float(result)
+
+
+def _required_positive_number(value: dict[str, Any], key: str, context: str) -> float:
+    result = _required_number(value, key, context)
+    if result <= 0:
+        raise ScenarioError(f"{context}.{key} must be positive")
+    return result
 
 
 def _required_list_string(value: Any, context: str) -> str:
