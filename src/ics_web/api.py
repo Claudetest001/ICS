@@ -262,12 +262,34 @@ def _handle_demo_patrol(server: ApiServer) -> tuple[HTTPStatus, dict[str, Any]]:
         command = _build_navigation_command_for_robot(server, robot, route[0])
         commands.append((robot.identity, command))
 
-    try:
-        for identity, command in commands:
+    published: list[str] = []
+    failed: list[dict[str, str]] = []
+    for identity, command in commands:
+        try:
             server.bridge.navigate(identity, command)
-    except _PUBLISH_ERRORS:
-        logger.exception("failed to publish demo patrol commands")
-        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "patrol publish failed"}
+            published.append(identity.serial_number)
+        except _PUBLISH_ERRORS as error:
+            logger.exception(
+                "failed to publish demo patrol command for %s/%s",
+                identity.manufacturer,
+                identity.serial_number,
+            )
+            failed.append(
+                {
+                    "serialNumber": identity.serial_number,
+                    "error": str(error),
+                }
+            )
+
+    if failed:
+        return (
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            {
+                "error": "patrol publish failed",
+                "published": published,
+                "failed": failed,
+            },
+        )
 
     return (
         HTTPStatus.ACCEPTED,

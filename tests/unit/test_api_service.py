@@ -230,6 +230,28 @@ def test_demo_patrol_returns_service_unavailable_when_publish_fails() -> None:
     assert payload["error"] == "patrol publish failed"
 
 
+def test_demo_patrol_reports_partial_publish_failures() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.bridge = FailsSecondPublishBridge()
+
+    status, payload = handle_api_request(server, "POST", "/api/demo/patrol", b"")
+
+    assert status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert payload["error"] == "patrol publish failed"
+    assert payload["published"] == [
+        "passenger-01",
+        "parts-01",
+        "parts-02",
+        "cleaner-01",
+    ]
+    assert payload["failed"] == [
+        {
+            "serialNumber": "passenger-02",
+            "error": "publish failed for passenger-02",
+        }
+    ]
+
+
 def test_api_server_subscribes_state_updates_into_store() -> None:
     server = ApiServer.for_test(ROOT / "sim" / "hotel")
     identity = server.scenario.robots[0].identity
@@ -256,3 +278,13 @@ class RecordingBridge:
 class FailingBridge:
     def navigate(self, identity: Any, command: NavigationCommand) -> None:
         raise RuntimeError("mqtt broker unavailable")
+
+
+class FailsSecondPublishBridge:
+    def __init__(self) -> None:
+        self.commands: list[tuple[Any, NavigationCommand]] = []
+
+    def navigate(self, identity: Any, command: NavigationCommand) -> None:
+        if identity.serial_number == "passenger-02":
+            raise RuntimeError(f"publish failed for {identity.serial_number}")
+        self.commands.append((identity, command))
