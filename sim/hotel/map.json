@@ -1,0 +1,13 @@
+{
+  "mapId": "hotel_l1",
+  "width": 15,
+  "height": 8,
+  "zones": {
+    "lobby": {"x": 1, "y": 1, "width": 5, "height": 3, "label": "Lobby"},
+    "corridor": {"x": 5, "y": 1, "width": 9, "height": 2, "label": "Main Corridor"},
+    "rooms": {"x": 9, "y": 3, "width": 5, "height": 4, "label": "Guest Rooms"},
+    "service": {"x": 12, "y": 0.5, "width": 2, "height": 1.5, "label": "Service"},
+    "elevator": {"x": 4.5, "y": 5.2, "width": 1.2, "height": 1.2, "label": "Elevator"},
+    "chargers": {"x": 0.5, "y": 0.6, "width": 1.0, "height": 2.8, "label": "Chargers"}
+  }
+}
