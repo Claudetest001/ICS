@@ -160,6 +160,40 @@ def test_fleet_simulation_completes_vda_order_when_target_is_reached() -> None:
     assert state["edgeStates"] == []
 
 
+def test_fleet_simulation_rejects_navigation_while_order_is_active() -> None:
+    scenario = load_hotel_scenario(ROOT / "sim" / "hotel")
+    fleet = FleetSimulation(scenario)
+    identity = RobotIdentity("ICS", "parts-01")
+
+    fleet.accept_order(identity, _parts_order())
+
+    with pytest.raises(ValueError, match="active order"):
+        fleet.navigate(identity, "service")
+    fleet.tick()
+
+    state = fleet.robot_state(identity)
+    assert state["orderId"] == "order-1"
+    assert state["lastNodeId"] == ""
+    assert state["nodeStates"] != []
+
+
+def test_fleet_simulation_rejects_start_patrols_while_order_is_active() -> None:
+    scenario = load_hotel_scenario(ROOT / "sim" / "hotel")
+    fleet = FleetSimulation(scenario)
+    identity = RobotIdentity("ICS", "parts-01")
+
+    fleet.accept_order(identity, _parts_order())
+
+    with pytest.raises(ValueError, match="active order"):
+        fleet.start_patrols()
+    fleet.tick()
+
+    state = fleet.robot_state(identity)
+    assert state["orderId"] == "order-1"
+    assert state["lastNodeId"] == ""
+    assert state["nodeStates"] != []
+
+
 def test_fleet_simulation_rejects_unknown_robot_and_destination() -> None:
     scenario = load_hotel_scenario(ROOT / "sim" / "hotel")
     fleet = FleetSimulation(scenario)

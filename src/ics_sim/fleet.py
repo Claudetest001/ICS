@@ -80,6 +80,7 @@ class FleetSimulation:
 
     def navigate(self, identity: RobotIdentity, destination: str) -> None:
         robot = self._robot(identity)
+        _raise_if_active_order(robot)
         try:
             target = self._scenario.routes.nodes[destination]
         except KeyError as error:
@@ -99,6 +100,9 @@ class FleetSimulation:
         robot.active_order_update_id = order["orderUpdateId"]
 
     def start_patrols(self) -> None:
+        for robot in self._robots.values():
+            _raise_if_active_order(robot)
+
         for robot in self._robots.values():
             route = self._scenario.routes.routes[robot.config.patrol_route]
             node_id = route[0]
@@ -171,3 +175,11 @@ def _final_order_node(order: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
     nodes = order["nodes"]
     node = nodes[-1]
     return node, node["nodePosition"]
+
+
+def _raise_if_active_order(robot: SimulatedRobot) -> None:
+    if robot.active_order_id:
+        raise ValueError(
+            "cannot replace target while active order remains for "
+            f"{robot.identity.serial_number}"
+        )
