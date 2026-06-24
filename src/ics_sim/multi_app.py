@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
+from threading import Lock
 import time
 from typing import Any, cast
 
@@ -22,17 +24,34 @@ logger = logging.getLogger(__name__)
 
 def publish_all_states(fleet: FleetSimulation, client: PahoMqtt) -> None:
     """Publish the current VDA state for every robot in the fleet."""
-    for state in fleet.states():
+    publish_states(fleet.states(), client)
+
+
+def publish_states(states: list[dict[str, Any]], client: PahoMqtt) -> None:
+    """Publish precomputed VDA states."""
+    for state in states:
         identity = RobotIdentity(state["manufacturer"], state["serialNumber"])
         client.publish(VdaTopic(identity, "state").value, json.dumps(state))
+
+
+def tick_and_snapshot_states(
+    fleet: FleetSimulation,
+    lock: AbstractContextManager[object],
+) -> list[dict[str, Any]]:
+    """Advance the fleet and snapshot states under one critical section."""
+    with lock:
+        fleet.tick()
+        return fleet.states()
 
 
 def subscribe_robot_orders(
     fleet: FleetSimulation,
     client: PahoMqtt,
     schemas: SchemaRegistry,
+    lock: AbstractContextManager[object] | None = None,
 ) -> None:
     """Subscribe each hotel robot to its VDA order topic."""
+    lock_context = lock or nullcontext()
     for robot in fleet.robots():
         identity = robot.identity
 
@@ -44,7 +63,8 @@ def subscribe_robot_orders(
             try:
                 order = json.loads(body)
                 schemas.validate("order", order)
-                fleet.accept_order(robot_identity, cast(dict[str, Any], order))
+                with lock_context:
+                    fleet.accept_order(robot_identity, cast(dict[str, Any], order))
             except (
                 json.JSONDecodeError,
                 OSError,
@@ -69,6 +89,7 @@ def main() -> None:
     fleet = FleetSimulation(scenario)
     schemas = SchemaRegistry(_default_schema_dir())
     client = PahoMqtt("ics-hotel-fleet-sim")
+    lock = Lock()
     tick_seconds = float(os.getenv("ICS_SIM_TICK_SECONDS", "0.5"))
 
     client.connect(
@@ -76,10 +97,10 @@ def main() -> None:
         int(os.getenv("MQTT_PORT", "1883")),
     )
     try:
-        subscribe_robot_orders(fleet, client, schemas)
+        subscribe_robot_orders(fleet, client, schemas, lock)
         while True:
-            fleet.tick()
-            publish_all_states(fleet, client)
+            states = tick_and_snapshot_states(fleet, lock)
+            publish_states(states, client)
             time.sleep(tick_seconds)
     finally:
         client.disconnect()
