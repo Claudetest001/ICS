@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from threading import Lock
 from typing import Any
 
 
@@ -11,21 +12,25 @@ class RobotStateStore:
 
     def __init__(self) -> None:
         self._states: dict[tuple[str, str], dict[str, Any]] = {}
+        self._lock = Lock()
 
     def update(self, state: dict[str, Any]) -> None:
         """Record the latest state for one robot."""
         key = (state["manufacturer"], state["serialNumber"])
-        self._states[key] = deepcopy(state)
+        with self._lock:
+            self._states[key] = deepcopy(state)
 
     def robots(self) -> list[dict[str, Any]]:
         """Return all robot summaries sorted by VDA identity."""
-        return [self._summary(self._states[key]) for key in sorted(self._states)]
+        with self._lock:
+            return [self._summary(self._states[key]) for key in sorted(self._states)]
 
     def robot(self, serial_number: str) -> dict[str, Any] | None:
         """Return one robot summary by serial number, if a state is known."""
-        for manufacturer, serial in sorted(self._states):
-            if serial == serial_number:
-                return self._summary(self._states[(manufacturer, serial)])
+        with self._lock:
+            for manufacturer, serial in sorted(self._states):
+                if serial == serial_number:
+                    return self._summary(self._states[(manufacturer, serial)])
         return None
 
     def _summary(self, state: dict[str, Any]) -> dict[str, Any]:

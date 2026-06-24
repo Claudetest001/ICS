@@ -136,7 +136,7 @@ def handle_api_request(
         return _handle_navigate(server, route[2], body)
 
     if normalized_method == "POST" and route == ["api", "demo", "patrol"]:
-        return HTTPStatus.ACCEPTED, {"status": "accepted"}
+        return _handle_demo_patrol(server)
 
     return HTTPStatus.NOT_FOUND, {"error": "not found"}
 
@@ -153,16 +153,7 @@ def build_navigation_command(
     if destination not in server.scenario.routes.destinations:
         raise ValueError("unknown destination")
 
-    start = _latest_pose(server, serial_number) or robot.initial_pose
-    goal = server.scenario.routes.nodes[destination]
-    return NavigationCommand(
-        task_id=_task_id(serial_number, destination),
-        fleet=robot.robot_type,
-        robot=serial_number,
-        map_id=server.scenario.map_id,
-        start=start,
-        goal=goal,
-    )
+    return _build_navigation_command_for_robot(server, robot, destination)
 
 
 def handler_factory(server: ApiServer):
@@ -234,14 +225,24 @@ def _handle_navigate(
     if not isinstance(destination, str) or destination == "":
         return HTTPStatus.BAD_REQUEST, {"error": "missing destination"}
 
+    robot = server.robot_config(serial_number)
+    if robot is None:
+        return HTTPStatus.NOT_FOUND, {"error": "unknown robot"}
+    if destination not in server.scenario.routes.destinations:
+        return HTTPStatus.BAD_REQUEST, {"error": "unknown destination"}
+
+    command = _build_navigation_command_for_robot(server, robot, destination)
     try:
-        command = build_navigation_command(server, serial_number, destination)
-        identity = server.identity_for_serial(serial_number)
-        if identity is None:
-            raise ValueError("unknown robot")
-        server.bridge.navigate(identity, command)
-    except ValueError as error:
-        return HTTPStatus.BAD_REQUEST, {"error": str(error)}
+        server.bridge.navigate(robot.identity, command)
+    except _PUBLISH_ERRORS:
+        logger.exception(
+            "failed to publish navigation command for %s/%s",
+            robot.identity.manufacturer,
+            robot.identity.serial_number,
+        )
+        return HTTPStatus.SERVICE_UNAVAILABLE, {
+            "error": "navigation publish failed"
+        }
 
     return (
         HTTPStatus.ACCEPTED,
@@ -251,6 +252,47 @@ def _handle_navigate(
             "destination": destination,
             "taskId": command.task_id,
         },
+    )
+
+
+def _handle_demo_patrol(server: ApiServer) -> tuple[HTTPStatus, dict[str, Any]]:
+    commands: list[tuple[RobotIdentity, NavigationCommand]] = []
+    for robot in server.scenario.robots:
+        route = server.scenario.routes.routes[robot.patrol_route]
+        command = _build_navigation_command_for_robot(server, robot, route[0])
+        commands.append((robot.identity, command))
+
+    try:
+        for identity, command in commands:
+            server.bridge.navigate(identity, command)
+    except _PUBLISH_ERRORS:
+        logger.exception("failed to publish demo patrol commands")
+        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "patrol publish failed"}
+
+    return (
+        HTTPStatus.ACCEPTED,
+        {
+            "status": "accepted",
+            "commands": len(commands),
+            "robots": len(server.scenario.robots),
+        },
+    )
+
+
+def _build_navigation_command_for_robot(
+    server: ApiServer,
+    robot: ScenarioRobot,
+    destination: str,
+) -> NavigationCommand:
+    start = _latest_pose(server, robot.identity.serial_number) or robot.initial_pose
+    goal = server.scenario.routes.nodes[destination]
+    return NavigationCommand(
+        task_id=_task_id(robot.identity.serial_number, destination),
+        fleet=robot.robot_type,
+        robot=robot.identity.serial_number,
+        map_id=server.scenario.map_id,
+        start=start,
+        goal=goal,
     )
 
 
@@ -288,6 +330,9 @@ def _content_length(handler: BaseHTTPRequestHandler) -> int:
 
 def _json_copy(value: Any) -> Any:
     return deepcopy(json.loads(json.dumps(value)))
+
+
+_PUBLISH_ERRORS = (OSError, RuntimeError, TimeoutError)
 
 
 if __name__ == "__main__":

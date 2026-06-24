@@ -1,7 +1,10 @@
 import json
 from http import HTTPStatus
 from pathlib import Path
+from typing import Any
 
+from ics_sim.fleet import FleetSimulation
+from ics_vda.topics import VdaTopic
 from ics_vda.types import NavigationCommand, Pose2D
 from ics_web.api import ApiServer, build_navigation_command, handle_api_request
 from ics_web.state import RobotStateStore
@@ -82,6 +85,19 @@ def test_handle_api_request_returns_map_and_robots() -> None:
     assert robots_payload[0]["serialNumber"] == "passenger-01"
 
 
+def test_handle_api_request_returns_single_robot() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.state.update(_state("passenger-01"))
+
+    status, payload = handle_api_request(
+        server, "GET", "/api/robots/passenger-01", b""
+    )
+
+    assert status == HTTPStatus.OK
+    assert payload["serialNumber"] == "passenger-01"
+    assert payload["identity"] == "ICS/passenger-01"
+
+
 def test_build_navigation_command_uses_latest_robot_state() -> None:
     server = ApiServer.for_test(ROOT / "sim" / "hotel")
     server.state.update(_state("passenger-01"))
@@ -96,6 +112,62 @@ def test_build_navigation_command_uses_latest_robot_state() -> None:
     assert command.goal == Pose2D(5.0, 2.0, 0.0)
 
 
+def test_navigate_request_publishes_navigation_command() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.bridge = RecordingBridge()
+
+    status, payload = handle_api_request(
+        server,
+        "POST",
+        "/api/robots/passenger-01/navigate",
+        json.dumps({"destination": "front-desk"}).encode("utf-8"),
+    )
+
+    assert status == HTTPStatus.ACCEPTED
+    assert payload["status"] == "accepted"
+    assert server.bridge.commands[0][0].serial_number == "passenger-01"
+    assert server.bridge.commands[0][1].goal == Pose2D(5.0, 2.0, 0.0)
+
+
+def test_navigate_request_rejects_invalid_json() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+
+    status, payload = handle_api_request(
+        server, "POST", "/api/robots/passenger-01/navigate", b"{"
+    )
+
+    assert status == HTTPStatus.BAD_REQUEST
+    assert payload["error"] == "invalid json"
+
+
+def test_navigate_request_rejects_missing_destination() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+
+    status, payload = handle_api_request(
+        server,
+        "POST",
+        "/api/robots/passenger-01/navigate",
+        json.dumps({}).encode("utf-8"),
+    )
+
+    assert status == HTTPStatus.BAD_REQUEST
+    assert payload["error"] == "missing destination"
+
+
+def test_navigate_request_rejects_unknown_robot() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+
+    status, payload = handle_api_request(
+        server,
+        "POST",
+        "/api/robots/missing/navigate",
+        json.dumps({"destination": "front-desk"}).encode("utf-8"),
+    )
+
+    assert status == HTTPStatus.NOT_FOUND
+    assert payload["error"] == "unknown robot"
+
+
 def test_build_navigation_command_rejects_unknown_destination() -> None:
     server = ApiServer.for_test(ROOT / "sim" / "hotel")
     status, payload = handle_api_request(
@@ -107,3 +179,80 @@ def test_build_navigation_command_rejects_unknown_destination() -> None:
 
     assert status == HTTPStatus.BAD_REQUEST
     assert payload["error"] == "unknown destination"
+
+
+def test_navigate_request_returns_service_unavailable_when_publish_fails() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.bridge = FailingBridge()
+
+    status, payload = handle_api_request(
+        server,
+        "POST",
+        "/api/robots/passenger-01/navigate",
+        json.dumps({"destination": "front-desk"}).encode("utf-8"),
+    )
+
+    assert status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert payload["error"] == "navigation publish failed"
+
+
+def test_demo_patrol_publishes_one_command_per_configured_robot() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.bridge = RecordingBridge()
+
+    status, payload = handle_api_request(server, "POST", "/api/demo/patrol", b"")
+
+    assert status == HTTPStatus.ACCEPTED
+    assert payload == {"status": "accepted", "commands": 5, "robots": 5}
+    assert [identity.serial_number for identity, _ in server.bridge.commands] == [
+        "passenger-01",
+        "passenger-02",
+        "parts-01",
+        "parts-02",
+        "cleaner-01",
+    ]
+    assert [command.goal for _, command in server.bridge.commands] == [
+        Pose2D(2.0, 2.0, 0.0),
+        Pose2D(2.0, 2.0, 0.0),
+        Pose2D(13.0, 1.0, 0.0),
+        Pose2D(13.0, 1.0, 0.0),
+        Pose2D(8.0, 6.0, 3.14),
+    ]
+
+
+def test_demo_patrol_returns_service_unavailable_when_publish_fails() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    server.bridge = FailingBridge()
+
+    status, payload = handle_api_request(server, "POST", "/api/demo/patrol", b"")
+
+    assert status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert payload["error"] == "patrol publish failed"
+
+
+def test_api_server_subscribes_state_updates_into_store() -> None:
+    server = ApiServer.for_test(ROOT / "sim" / "hotel")
+    identity = server.scenario.robots[0].identity
+    state = FleetSimulation(server.scenario).robot_state(identity)
+
+    server.mqtt.publish(
+        VdaTopic(identity, "state").value,
+        json.dumps(state),
+    )
+
+    robot = server.state.robot("passenger-01")
+    assert robot is not None
+    assert robot["serialNumber"] == "passenger-01"
+
+
+class RecordingBridge:
+    def __init__(self) -> None:
+        self.commands: list[tuple[Any, NavigationCommand]] = []
+
+    def navigate(self, identity: Any, command: NavigationCommand) -> None:
+        self.commands.append((identity, command))
+
+
+class FailingBridge:
+    def navigate(self, identity: Any, command: NavigationCommand) -> None:
+        raise RuntimeError("mqtt broker unavailable")
