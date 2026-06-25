@@ -27,6 +27,8 @@ from ics_web.state import RobotStateStore
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_API_PORT = 8000
+
 
 class MqttTransport(Protocol):
     def subscribe(self, topic: str, handler: Any) -> None:
@@ -202,7 +204,7 @@ def main() -> None:
         mqtt_port=int(os.getenv("MQTT_PORT", "1883")),
     )
     httpd = ThreadingHTTPServer(
-        ("0.0.0.0", int(os.getenv("ICS_API_PORT", "8080"))),
+        ("0.0.0.0", int(os.getenv("ICS_API_PORT", str(DEFAULT_API_PORT)))),
         handler_factory(server),
     )
     try:

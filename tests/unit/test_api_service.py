@@ -6,11 +6,20 @@ from typing import Any
 from ics_sim.fleet import FleetSimulation
 from ics_vda.topics import VdaTopic
 from ics_vda.types import NavigationCommand, Pose2D
-from ics_web.api import ApiServer, build_navigation_command, handle_api_request
+from ics_web.api import (
+    DEFAULT_API_PORT,
+    ApiServer,
+    build_navigation_command,
+    handle_api_request,
+)
 from ics_web.state import RobotStateStore
 
 
 ROOT = Path(__file__).parents[2]
+
+
+def test_default_api_port_matches_react_ui_default() -> None:
+    assert DEFAULT_API_PORT == 8000
 
 
 def _state(serial: str) -> dict:

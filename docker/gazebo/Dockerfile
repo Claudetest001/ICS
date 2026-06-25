@@ -22,5 +22,4 @@ RUN apt-get update \
 WORKDIR /workspace
 COPY sim/gazebo ./sim/gazebo
 
-CMD ["gz", "sim", "-r", "-s", "sim/gazebo/worlds/ics_demo.sdf"]
-
+CMD ["gz", "sim", "-r", "-s", "sim/gazebo/worlds/ics_hotel.sdf"]

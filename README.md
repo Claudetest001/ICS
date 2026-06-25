@@ -1,24 +1,61 @@
 # ICS Heterogeneous AMR Control
 
-Phase 1 provides the VDA5050 3.0.0 protocol foundation and one virtual
-passenger robot round trip. It is the simulation PoC base for a future
-Open-RMF-centered heterogeneous AMR control system.
+Phase 1 provides the VDA5050 3.0.0 protocol foundation and a hotel simulation
+PoC base for a future Open-RMF-centered heterogeneous AMR control system. The
+current PoC runs five VDA5050 robots with MQTT, an HTTP API, a React operations
+UI, and optional Gazebo visualization.
 
 ## Setup
 
 ```powershell
 python -m pip install -e ".[dev]"
 python scripts/sync_vda_schemas.py
-docker compose up -d --wait mqtt
 ```
 
-The Docker step starts Mosquitto on `localhost:1883`. If Docker is not
-available, the real-broker integration test is skipped and the in-memory
-round trip remains runnable.
+## Hotel Simulation PoC
 
-## Run
+Start the default hotel stack:
 
-Start the virtual robot:
+```bash
+docker compose up -d --wait mqtt fleet-sim api web
+```
+
+This stack starts Mosquitto on `localhost:1883`, the multi-robot `fleet-sim`
+process, the API, and the React UI. The default stack uses `fleet-sim`; it does
+not use the older single-robot `sim` service. Ports are bound to loopback for
+local PoC use.
+
+Open:
+
+- React UI: `http://localhost:5173`
+- API robots endpoint: `http://localhost:8000/api/robots`
+
+Run optional headless Gazebo visualization:
+
+```bash
+docker compose --profile gazebo up -d gazebo
+```
+
+Run optional WSLg Gazebo GUI visualization:
+
+```bash
+DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir \
+  docker compose --profile gui up -d gazebo-gui
+```
+
+If Docker is not available, broker-backed integration tests are skipped and the
+in-memory round trip remains runnable.
+
+## Legacy Single-Robot Sim
+
+The original single passenger-robot simulator is still available through the
+legacy compose profile:
+
+```bash
+docker compose --profile legacy up -d sim
+```
+
+It can also be run directly:
 
 ```powershell
 python -m ics_sim.app
@@ -41,6 +78,7 @@ vda5050/v3/ICS/robot-1/state
 ## Test
 
 ```powershell
+python -m pytest tests/unit -q
 python -m pytest -v --timeout=10
 ```
 

@@ -28,38 +28,64 @@ services:
     depends_on:
       mqtt:
         condition: service_healthy
+    profiles: ["legacy"]
 
-  web:
+  fleet-sim:
     build:
       context: .
       dockerfile: docker/python/Dockerfile
-    command: ["python", "-m", "ics_web.app"]
+    command: ["python", "-m", "ics_sim.multi_app"]
     environment:
       MQTT_HOST: mqtt
       MQTT_PORT: "1883"
-      ICS_WEB_PORT: "8000"
-      VDA_MANUFACTURER: ICS
-      VDA_SERIAL_NUMBER: robot-1
+      ICS_SIM_TICK_SECONDS: "0.5"
+    depends_on:
+      mqtt:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    command: ["python", "-m", "ics_web.api"]
+    environment:
+      MQTT_HOST: mqtt
+      MQTT_PORT: "1883"
+      ICS_API_PORT: "8000"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       mqtt:
         condition: service_healthy
-      sim:
+      fleet-sim:
+        condition: service_started
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/react/Dockerfile
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      api:
         condition: service_started
 
   gazebo:
     build:
       context: .
       dockerfile: docker/gazebo/Dockerfile
-    command: ["gz", "sim", "-r", "-s", "sim/gazebo/worlds/ics_demo.sdf"]
+    command: ["gz", "sim", "-r", "-s", "sim/gazebo/worlds/ics_hotel.sdf"]
+    tty: true
+    stdin_open: true
     profiles: ["gazebo"]
 
   gazebo-gui:
     build:
       context: .
       dockerfile: docker/gazebo/Dockerfile
-    command: ["gz", "sim", "sim/gazebo/worlds/ics_demo.sdf"]
+    command: ["gz", "sim", "sim/gazebo/worlds/ics_hotel.sdf"]
+    tty: true
+    stdin_open: true
     environment:
       DISPLAY: ${DISPLAY:-}
       WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-}
